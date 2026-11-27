@@ -1,0 +1,217 @@
+[
+  {
+    "name": "page loads, title state reported",
+    "ok": true,
+    "detail": "{\"screen\":\"title\",\"level\":\"0\",\"endless\":\"0\",\"score\":\"0\",\"time\":\"0\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"0\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"0\",\"mission\":\"\",\"streak\":\"0\",\"rule\":\"0\",\"props\":\"0\",\"door\":\"0\",\"zone\":\"\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "canvas non-blank (title screenshot, distinct colors)",
+    "ok": true,
+    "detail": "distinct=501"
+  },
+  {
+    "name": "GD SDK present (window.gdsdk object)",
+    "ok": true,
+    "detail": "{\"gdsdk\":\"object\",\"gdOptions\":\"object\",\"gameId\":\"PLACEHOLDER\",\"gdDefold\":\"object\",\"gdDefoldOnEvent\":\"function\"}"
+  },
+  {
+    "name": "GD_OPTIONS gameId is PLACEHOLDER",
+    "ok": true,
+    "detail": "gameId=PLACEHOLDER"
+  },
+  {
+    "name": "GD_DEFOLD.onEvent present",
+    "ok": true,
+    "detail": "{\"gdsdk\":\"object\",\"gdOptions\":\"object\",\"gameId\":\"PLACEHOLDER\",\"gdDefold\":\"object\",\"gdDefoldOnEvent\":\"function\"}"
+  },
+  {
+    "name": "SDK_READY in console logs",
+    "ok": true,
+    "detail": "logs=log: noMinijuegosSDK false | log: %c %c %c GameDistribution.com HTML5 SDK | Version: 1.43.63 %c %c %c background: #9854d8 background: #6c2ca7 color: #fff; background: #450f78; background: #6c2ca7 background: #9854d8 background: #ffffff | log: %c [developer-event] background: white; color:green; border-radius:3px;padding:6px;font-weight:bold {name: SDK_READY, data: Object, source: core}"
+  },
+  {
+    "name": "PLAY starts level 1",
+    "ok": true,
+    "detail": "{\"screen\":\"play\",\"level\":\"1\",\"endless\":\"0\",\"score\":\"0\",\"time\":\"149\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"0\",\"mission\":\"Board 2 passengers in orange coats\",\"streak\":\"0\",\"rule\":\"1\",\"props\":\"6\",\"door\":\"164\",\"zone\":\"1\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "level 1 deals 6 props, rule 1 orange coats, target 2",
+    "ok": true,
+    "detail": "props=6 rule=1 target=2"
+  },
+  {
+    "name": "level 1 mission mentions orange coats",
+    "ok": true,
+    "detail": "mission=Board 2 passengers in orange coats"
+  },
+  {
+    "name": "number key selects prop 1",
+    "ok": true,
+    "detail": "selected=1"
+  },
+  {
+    "name": "SPACE reveals a prop",
+    "ok": true,
+    "detail": "reveals=1 revealed=1 boarded=0 wrong=1"
+  },
+  {
+    "name": "mouse click reveals a prop",
+    "ok": true,
+    "detail": "reveals=2 wrong=1"
+  },
+  {
+    "name": "wrong reveal penalised (wrong count rises)",
+    "ok": true,
+    "detail": "wrong=1 reveals=2 boarded=1"
+  },
+  {
+    "name": "valid reveal inside the door zone boards a passenger",
+    "ok": true,
+    "detail": "boarded=1 wrong=1 reveals=2"
+  },
+  {
+    "name": "MENU returns to title after board test",
+    "ok": true,
+    "detail": "{\"screen\":\"title\",\"level\":\"1\",\"endless\":\"0\",\"score\":\"100\",\"time\":\"143\",\"reveals\":\"2\",\"revealed\":\"2\",\"boarded\":\"1\",\"target\":\"2\",\"wrong\":\"1\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"0\",\"mission\":\"Board 2 passengers in orange coats\",\"streak\":\"0\",\"rule\":\"1\",\"props\":\"6\",\"door\":\"254\",\"zone\":\"\",\"selected\":\"2\"}"
+  },
+  {
+    "name": "fresh level 1 for the bot (clean board)",
+    "ok": true,
+    "detail": "{\"screen\":\"play\",\"level\":\"1\",\"endless\":\"0\",\"score\":\"0\",\"time\":\"149\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"0\",\"mission\":\"Board 2 passengers in orange coats\",\"streak\":\"0\",\"rule\":\"1\",\"props\":\"6\",\"door\":\"175\",\"zone\":\"1\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "pause key pauses",
+    "ok": true,
+    "detail": "{\"screen\":\"play\",\"level\":\"1\",\"endless\":\"0\",\"score\":\"0\",\"time\":\"149\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"1\",\"muted\":\"0\",\"auto\":\"0\",\"mission\":\"Board 2 passengers in orange coats\",\"streak\":\"0\",\"rule\":\"1\",\"props\":\"6\",\"door\":\"177\",\"zone\":\"1\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "pause key resumes",
+    "ok": true,
+    "detail": "{\"screen\":\"play\",\"level\":\"1\",\"endless\":\"0\",\"score\":\"0\",\"time\":\"149\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"0\",\"mission\":\"Board 2 passengers in orange coats\",\"streak\":\"0\",\"rule\":\"1\",\"props\":\"6\",\"door\":\"188\",\"zone\":\"1\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "autoplay turns on",
+    "ok": true,
+    "detail": "{\"screen\":\"play\",\"level\":\"1\",\"endless\":\"0\",\"score\":\"0\",\"time\":\"148\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board 2 passengers in orange coats\",\"streak\":\"0\",\"rule\":\"1\",\"props\":\"6\",\"door\":\"216\",\"zone\":\"\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "level 1 won by autoplay",
+    "ok": true,
+    "detail": "score=1410 reveals=2 wrong=0 boarded=2"
+  },
+  {
+    "name": "score increased during play",
+    "ok": true,
+    "detail": "score=1410"
+  },
+  {
+    "name": "NEXT LEVEL starts level 2",
+    "ok": true,
+    "detail": "level=2 rule=2"
+  },
+  {
+    "name": "MENU returns to title (from level 2)",
+    "ok": true,
+    "detail": "{\"screen\":\"title\",\"level\":\"2\",\"endless\":\"0\",\"score\":\"0\",\"time\":\"149\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board 2 orange ticket holders\",\"streak\":\"0\",\"rule\":\"2\",\"props\":\"7\",\"door\":\"177\",\"zone\":\"1\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "U unlock: level 5 (pairs) loads and plays",
+    "ok": true,
+    "detail": "level=5 rule=5 props=8 target=2"
+  },
+  {
+    "name": "level 5 won by autoplay",
+    "ok": true,
+    "detail": "score=1475 reveals=2 boarded=2"
+  },
+  {
+    "name": "win panel LEVELS opens level select",
+    "ok": true,
+    "detail": "{\"screen\":\"levels\",\"level\":\"5\",\"endless\":\"0\",\"score\":\"1475\",\"time\":\"155\",\"reveals\":\"2\",\"revealed\":\"2\",\"boarded\":\"2\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board 2 pairs of passengers\",\"streak\":\"1\",\"rule\":\"5\",\"props\":\"8\",\"door\":\"936\",\"zone\":\"7\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "level select BACK returns to title",
+    "ok": true,
+    "detail": "{\"screen\":\"title\",\"level\":\"5\",\"endless\":\"0\",\"score\":\"1475\",\"time\":\"155\",\"reveals\":\"2\",\"revealed\":\"2\",\"boarded\":\"2\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board 2 pairs of passengers\",\"streak\":\"1\",\"rule\":\"5\",\"props\":\"8\",\"door\":\"936\",\"zone\":\"7\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "autoplay off before level 8 test",
+    "ok": true,
+    "detail": "{\"screen\":\"title\",\"level\":\"5\",\"endless\":\"0\",\"score\":\"1475\",\"time\":\"155\",\"reveals\":\"2\",\"revealed\":\"2\",\"boarded\":\"2\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"0\",\"mission\":\"Board 2 pairs of passengers\",\"streak\":\"1\",\"rule\":\"5\",\"props\":\"8\",\"door\":\"936\",\"zone\":\"7\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "U unlock: level 8 (any passenger, double trouble) loads and plays",
+    "ok": true,
+    "detail": "level=8 rule=8 props=9"
+  },
+  {
+    "name": "manual reveal works on level 8 (bot off)",
+    "ok": true,
+    "detail": "reveals=1 boarded=1 wrong=0"
+  },
+  {
+    "name": "autoplay on before level 12",
+    "ok": true,
+    "detail": "{\"screen\":\"title\",\"level\":\"8\",\"endless\":\"0\",\"score\":\"100\",\"time\":\"178\",\"reveals\":\"1\",\"revealed\":\"1\",\"boarded\":\"1\",\"target\":\"3\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board 3 passengers with no wrong reveals\",\"streak\":\"0\",\"rule\":\"8\",\"props\":\"9\",\"door\":\"237\",\"zone\":\"2\",\"selected\":\"1\"}"
+  },
+  {
+    "name": "U unlock: level 12 (mixed rule) loads and plays",
+    "ok": true,
+    "detail": "level=12 rule=12 props=10 target=4"
+  },
+  {
+    "name": "level 12 (mixed rule) won by autoplay",
+    "ok": true,
+    "detail": "score=1860 reveals=4 boarded=4"
+  },
+  {
+    "name": "win panel LEVELS opens level select (L12)",
+    "ok": true,
+    "detail": "{\"screen\":\"levels\",\"level\":\"12\",\"endless\":\"0\",\"score\":\"1860\",\"time\":\"192\",\"reveals\":\"4\",\"revealed\":\"4\",\"boarded\":\"4\",\"target\":\"4\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board 4 passengers in orange coats or waving\",\"streak\":\"1\",\"rule\":\"12\",\"props\":\"10\",\"door\":\"535\",\"zone\":\"\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "level select BACK returns to title (L12)",
+    "ok": true,
+    "detail": "{\"screen\":\"title\",\"level\":\"12\",\"endless\":\"0\",\"score\":\"1860\",\"time\":\"192\",\"reveals\":\"4\",\"revealed\":\"4\",\"boarded\":\"4\",\"target\":\"4\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board 4 passengers in orange coats or waving\",\"streak\":\"1\",\"rule\":\"12\",\"props\":\"10\",\"door\":\"535\",\"zone\":\"\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "endless mode starts",
+    "ok": true,
+    "detail": "{\"screen\":\"play\",\"level\":\"1\",\"endless\":\"1\",\"score\":\"0\",\"time\":\"74\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board the right passengers - the rule changes every stop, 3 wrong reveals end the shift\",\"streak\":\"0\",\"rule\":\"1\",\"props\":\"7\",\"door\":\"175\",\"zone\":\"1\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "pause in endless works",
+    "ok": true,
+    "detail": "{\"screen\":\"play\",\"level\":\"1\",\"endless\":\"1\",\"score\":\"0\",\"time\":\"74\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"1\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board the right passengers - the rule changes every stop, 3 wrong reveals end the shift\",\"streak\":\"0\",\"rule\":\"1\",\"props\":\"7\",\"door\":\"177\",\"zone\":\"1\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "resume in endless works",
+    "ok": true,
+    "detail": "{\"screen\":\"play\",\"level\":\"1\",\"endless\":\"1\",\"score\":\"0\",\"time\":\"74\",\"reveals\":\"0\",\"revealed\":\"0\",\"boarded\":\"0\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"1\",\"mission\":\"Board the right passengers - the rule changes every stop, 3 wrong reveals end the shift\",\"streak\":\"0\",\"rule\":\"1\",\"props\":\"7\",\"door\":\"204\",\"zone\":\"1,2\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "endless scores (stop cleared)",
+    "ok": true,
+    "detail": "score=1000 streak=1 rule=2"
+  },
+  {
+    "name": "autoplay turns off",
+    "ok": true,
+    "detail": "{\"screen\":\"play\",\"level\":\"1\",\"endless\":\"1\",\"score\":\"1000\",\"time\":\"74\",\"reveals\":\"2\",\"revealed\":\"0\",\"boarded\":\"2\",\"target\":\"2\",\"wrong\":\"0\",\"paused\":\"0\",\"muted\":\"0\",\"auto\":\"0\",\"mission\":\"Board the right passengers - the rule changes every stop, 3 wrong reveals end the shift\",\"streak\":\"1\",\"rule\":\"2\",\"props\":\"7\",\"door\":\"995\",\"zone\":\"7\",\"selected\":\"0\"}"
+  },
+  {
+    "name": "endless ends after 3 wrong reveals",
+    "ok": true,
+    "detail": "screen=lose wrong=3 streak=1 wrongs counted=3"
+  },
+  {
+    "name": "mute toggle flips muted state",
+    "ok": true,
+    "detail": "muted 0 -> 1"
+  },
+  {
+    "name": "no page/console errors (excluding GD SDK network noise)",
+    "ok": true,
+    "detail": ""
+  }
+]

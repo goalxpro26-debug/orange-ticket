@@ -1,0 +1,983 @@
+-- Orange Ticket: view layer. Owns every screen, the night street, the
+-- bus, the hiding props, input (mouse + touch + keyboard), animations,
+-- and mission tracking. The controller (game#game) owns save data, level
+-- flow, ads and music. The spotting model lives in main/spot.lua (pure
+-- logic).
+local audio = require("main.audio")
+local levels = require("main.levels")
+local spot = require("main.spot")
+
+local W, H = 1136, 640
+local GAME = "game#game"
+
+-- FORWARD DECLARATIONS: every local function referenced in an earlier
+-- closure must be declared here first, or real clicks do nothing.
+local do_prop_action
+local do_reveal_selected
+local do_autoplay
+local end_level
+local stars_for
+local update_hud
+local rebuild_props
+local update_bus_visual
+
+local PROP_IMGS = {
+  bin = "prop_bin", bench = "prop_bench",
+  kiosk = "prop_kiosk", planter = "prop_planter",
+}
+local PASS_IMGS = {
+  orange = "pass_orange", blue = "pass_blue",
+  grey = "pass_grey", green = "pass_green",
+}
+-- Props stand on the sidewalk at y 380; the bus rolls below at y 185.
+local function prop_y() return 380 end
+
+local C = {
+  white   = vmath.vector4(1, 1, 1, 1),
+  ink     = vmath.vector4(0.20, 0.14, 0.10, 1),
+  panel   = vmath.vector4(0.99, 0.94, 0.84, 1),
+  btn     = vmath.vector4(0.85, 0.32, 0.22, 1),
+  btn2    = vmath.vector4(0.95, 0.65, 0.20, 1),
+  btn_dim = vmath.vector4(0.55, 0.55, 0.55, 1),
+  dim     = vmath.vector4(0, 0, 0, 0.55),
+  danger  = vmath.vector4(0.9, 0.25, 0.25, 1),
+  lightred = vmath.vector4(1, 0.55, 0.5, 1),
+  gold    = vmath.vector4(1, 0.8, 0.25, 1),
+  green   = vmath.vector4(0.30, 0.75, 0.35, 1),
+  orange  = vmath.vector4(0.95, 0.55, 0.15, 1),
+  teal    = vmath.vector4(0.13, 0.63, 0.59, 1),
+  night   = vmath.vector4(0.10, 0.12, 0.22, 1),
+  clear   = vmath.vector4(1, 1, 1, 0),
+  zone    = vmath.vector4(1, 0.8, 0.25, 0.14),
+}
+
+-- ------------------------------------------------------------ node helpers --
+
+local function track(self, node, overlay)
+  if overlay then self.onodes[#self.onodes + 1] = node
+  else self.nodes[#self.nodes + 1] = node end
+  return node
+end
+
+local function new_box(self, overlay, parent, x, y, w, h, color)
+  local n = gui.new_box_node(vmath.vector3(x, y, 0), vmath.vector3(w, h, 0))
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_color(n, color or C.white)
+  if parent then gui.set_parent(n, parent) else track(self, n, overlay) end
+  return n
+end
+
+local function new_img(self, overlay, parent, image, x, y, w, h)
+  local n = new_box(self, overlay, parent, x, y, w, h, C.white)
+  gui.set_texture(n, "atlas")
+  gui.play_flipbook(n, hash(image))
+  return n
+end
+
+local function new_text(self, overlay, parent, str, x, y, scale, color, wrap_w)
+  local n = gui.new_text_node(vmath.vector3(x, y, 0), str or "")
+  gui.set_font(n, "default")
+  gui.set_pivot(n, gui.PIVOT_CENTER)
+  gui.set_scale(n, vmath.vector3(scale or 1, scale or 1, 1))
+  gui.set_color(n, color or C.white)
+  if wrap_w then
+    gui.set_line_break(n, true)
+    gui.set_size(n, vmath.vector3(wrap_w, 4000, 0))
+  end
+  if parent then gui.set_parent(n, parent) else track(self, n, overlay) end
+  return n
+end
+
+local function pick(self, node, cb, overlay)
+  self.pick[#self.pick + 1] = { node = node, cb = cb, overlay = overlay }
+end
+
+local function button(self, overlay, parent, label, x, y, w, h, scale, cb, color)
+  local b = new_box(self, overlay, parent, x, y, w, h, color or C.btn)
+  local t = new_text(self, overlay, b, label, 0, 0, scale or 1.1, C.white)
+  pick(self, b, function()
+    audio.play("sfx_click")
+    gui.animate(b, gui.PROP_SCALE, vmath.vector3(0.92, 0.92, 1),
+      gui.EASING_OUT, 0.06, 0, function()
+        gui.animate(b, gui.PROP_SCALE, vmath.vector3(1, 1, 1),
+          gui.EASING_OUTBACK, 0.12)
+      end)
+    cb()
+  end, overlay)
+  return b, t
+end
+
+local function obox(self, parent, x, y, w, h, color)
+  return new_box(self, true, parent, x, y, w, h, color)
+end
+
+local function otext(self, parent, str, x, y, scale, color, wrap_w)
+  return new_text(self, true, parent, str, x, y, scale, color, wrap_w)
+end
+
+local function oimg(self, parent, image, x, y, w, h)
+  return new_img(self, true, parent, image, x, y, w, h)
+end
+
+local function clear_all(self)
+  for _, n in ipairs(self.nodes) do pcall(gui.delete_node, n) end
+  for _, n in ipairs(self.onodes) do pcall(gui.delete_node, n) end
+  self.nodes, self.onodes, self.pick = {}, {}, {}
+  self.overlay_up = false
+  self.particles = {}
+  self.popups = {}
+  self.prop_nodes = {}
+  self.bus_node = nil
+  self.zone_node = nil
+  self.zone_label = nil
+  self.gen = (self.gen or 0) + 1
+end
+
+local function clear_overlay(self)
+  for _, n in ipairs(self.onodes) do pcall(gui.delete_node, n) end
+  self.onodes = {}
+  local keep = {}
+  for _, p in ipairs(self.pick) do
+    if not p.overlay then keep[#keep + 1] = p end
+  end
+  self.pick = keep
+  self.gen = (self.gen or 0) + 1
+  self.overlay_up = false
+end
+
+local function bg(self)
+  new_img(self, false, nil, "background", W / 2, H / 2, W, H)
+end
+
+local function panel(self, w, h)
+  obox(self, nil, 0, 0, W, H, C.dim)
+  local p = obox(self, nil, W / 2, H / 2, w, h, C.panel)
+  gui.set_scale(p, vmath.vector3(0.9, 0.9, 1))
+  gui.animate(p, gui.PROP_SCALE, vmath.vector3(1, 1, 1),
+    gui.EASING_OUTBACK, 0.25)
+  self.overlay_up = true
+  return p
+end
+
+-- ------------------------------------------------------------------ HUD --
+
+local function fmt_time(s)
+  s = math.max(0, math.ceil(s or 0))
+  return string.format("%d:%02d", math.floor(s / 60), s % 60)
+end
+
+local function rule_text(self)
+  local m = self.model
+  if not m then return "" end
+  local rd = levels.RULES[m.rule]
+  if rd then return "TONIGHT: " .. rd.text end
+  return ""
+end
+
+local function mission_progress(self)
+  local m = self.model
+  if not m then return "" end
+  local def = m.def
+  if m.endless then
+    return "Stops cleared: " .. m.streak .. "   Wrong reveals: " ..
+      m.wrong .. " / 3"
+  end
+  return def.mission.text .. "  (boarded " .. m.boarded .. "/" ..
+    m.target .. ")"
+end
+
+update_hud = function(self)
+  local m = self.model
+  if not m then return end
+  if self.hud_score then
+    gui.set_text(self.hud_score, "Score  " .. m.score)
+  end
+  if self.hud_timer then
+    gui.set_text(self.hud_timer, fmt_time(m.time_left))
+    if m.time_left and m.time_left < 15 then
+      gui.set_color(self.hud_timer, C.danger)
+    else
+      gui.set_color(self.hud_timer, C.white)
+    end
+  end
+  if self.hud_boarded then
+    gui.set_text(self.hud_boarded,
+      "Boarded " .. m.boarded .. "/" .. m.target ..
+      "   Wrong " .. m.wrong)
+  end
+  if self.hud_rule then
+    gui.set_text(self.hud_rule, rule_text(self))
+  end
+  if self.hud_mission then
+    gui.set_text(self.hud_mission, mission_progress(self))
+  end
+  if self.hud_timer and m.time_left and m.time_left < 15 and not self.clock_pulsing then
+    self.clock_pulsing = true
+    gui.animate(self.hud_timer, gui.PROP_SCALE, vmath.vector3(1.25, 1.25, 1),
+      gui.EASING_INOUTSINE, 0.35, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+  elseif self.clock_pulsing and (not m.time_left or m.time_left >= 15) then
+    self.clock_pulsing = false
+    gui.cancel_animation(self.hud_timer, gui.PROP_SCALE)
+    gui.set_scale(self.hud_timer, vmath.vector3(1.3, 1.3, 1))
+  end
+end
+
+local function popup(self, x, y, str, color)
+  local n = new_text(self, false, nil, str, x, y, 1.1, color or C.gold)
+  gui.set_scale(n, vmath.vector3(0.6, 0.6, 1))
+  gui.animate(n, gui.PROP_SCALE, vmath.vector3(1.15, 1.15, 1),
+    gui.EASING_OUTBACK, 0.18)
+  self.popups[#self.popups + 1] = { node = n, life = 0.9 }
+end
+
+local function burst(self, x, y, color, n)
+  for i = 1, n or 6 do
+    local a = math.random() * math.pi * 2
+    local sp = 120 + math.random() * 260
+    local node = new_img(self, false, nil, "particle", x, y, 18, 18)
+    gui.set_color(node, color or C.white)
+    self.particles[#self.particles + 1] = {
+      node = node, vx = math.cos(a) * sp, vy = math.sin(a) * sp, life = 0.55,
+    }
+  end
+end
+
+local function confetti(self)
+  local cols = { C.gold, C.btn, C.green, C.btn2, C.white }
+  for i = 1, 46 do
+    local node = new_img(self, false, nil, "particle",
+      math.random(40, W - 40), H + 20, 20, 20)
+    gui.set_color(node, cols[math.random(#cols)])
+    self.particles[#self.particles + 1] = {
+      node = node, vx = (math.random() - 0.5) * 120,
+      vy = -(140 + math.random() * 160), life = 1.6, confetti = true,
+    }
+  end
+end
+
+local function reveal_label(p)
+  if p.kind == "cat" then return "A CAT!" end
+  if p.kind == "inspector" then return "INSPECTOR!" end
+  local bits = {}
+  if p.asleep then bits[#bits + 1] = "ASLEEP" end
+  if p.coat == "orange" then bits[#bits + 1] = "ORANGE COAT" end
+  if p.ticket then bits[#bits + 1] = "TICKET" end
+  if p.waving then bits[#bits + 1] = "WAVING" end
+  if p.hat then
+    if p.hat_color == "orange" then bits[#bits + 1] = "ORANGE HAT"
+    else bits[#bits + 1] = "HAT" end
+  end
+  if p.scarf == "orange" then bits[#bits + 1] = "ORANGE SCARF" end
+  if p.luggage then bits[#bits + 1] = "LUGGAGE" end
+  if p.pair then bits[#bits + 1] = "PAIR" end
+  if p.standing and not p.asleep then bits[#bits + 1] = "STANDING" end
+  if #bits == 0 then return "PASSENGER" end
+  return table.concat(bits, " + ")
+end
+
+-- ---------------------------------------------------------------- screens --
+
+local function show_title(self, data)
+  self.screen = "title"
+  self.phase = "title"
+  self.paused = false
+  self.user_paused = false
+  clear_all(self)
+  bg(self)
+  new_text(self, false, nil, "ORANGE", 568, 588, 2.6, C.white)
+  new_text(self, false, nil, "TICKET", 568, 538, 2.2, C.gold)
+  new_img(self, false, nil, "bus", 568, 438, 400, 157)
+  new_text(self, false, nil, "Spot the right passengers. Mind tonight's rule.",
+    568, 348, 0.95, C.white)
+  local play = button(self, false, nil, "PLAY", 568, 255, 320, 80, 1.6,
+    function() msg.post(GAME, "ui_play", {}) end, C.btn)
+  gui.animate(play, gui.PROP_SCALE, vmath.vector3(1.06, 1.06, 1),
+    gui.EASING_INOUTSINE, 0.7, 0, nil, gui.PLAYBACK_LOOP_PINGPONG)
+  button(self, false, nil, "LEVELS", 400, 165, 260, 64, 1.2,
+    function() msg.post(GAME, "ui_levels", {}) end, C.btn2)
+  button(self, false, nil, "ENDLESS", 736, 165, 260, 64, 1.2,
+    function() msg.post(GAME, "ui_endless", {}) end, C.btn2)
+  button(self, false, nil, "HOW TO PLAY", 568, 85, 320, 64, 1.2,
+    function() msg.post(GAME, "ui_howto", {}) end)
+  if data.endless_best and data.endless_best > 0 then
+    new_text(self, false, nil, "Endless best: " .. data.endless_best,
+      150, 600, 0.9, C.white)
+  end
+  new_text(self, false, nil, "An original game by ORQA",
+    568, 40, 0.8, C.white)
+  self.mute_btn, self.mute_label = button(self, false, nil,
+    (self.muted and "SOUND OFF" or "SOUND ON"), 1030, 600, 150, 48, 0.85,
+    function() msg.post(GAME, "ui_mute", {}) end)
+end
+
+local function show_levels(self, data)
+  self.screen = "levels"
+  self.phase = "levels"
+  clear_all(self)
+  bg(self)
+  new_text(self, false, nil, "Pick a Night", 568, 590, 2.0, C.white)
+  local unlocked = data.unlocked or 1
+  for i = 1, #levels.LEVELS do
+    local col = (i - 1) % 4
+    local row = math.floor((i - 1) / 4)
+    local x = 218 + col * 240
+    local y = 460 - row * 150
+    local locked = i > unlocked
+    local b = new_box(self, false, nil, x, y, 190, 120,
+      locked and C.btn_dim or C.btn)
+    new_text(self, false, b, tostring(i), 0, 34, 1.6, C.white)
+    new_text(self, false, b, levels.NAMES[i], 0, -2, 0.75, C.white)
+    if locked then
+      new_img(self, false, b, "lock", 0, -40, 30, 40)
+    else
+      local stars = (data.stars and data.stars[i]) or 0
+      for s = 1, 3 do
+        local st = new_img(self, false, b, "star",
+          (s - 2) * 34, -40, 28, 28)
+        if s > stars then
+          gui.set_color(st, vmath.vector4(0.6, 0.6, 0.6, 0.7))
+        end
+      end
+      pick(self, b, function()
+        audio.play("sfx_click")
+        msg.post(GAME, "ui_pick_level", { level = i })
+      end)
+    end
+  end
+  button(self, false, nil, "BACK", 568, 70, 220, 64, 1.2,
+    function() msg.post(GAME, "ui_quit", {}) end)
+end
+
+-- ------------------------------------------------------------ play screen --
+
+rebuild_props = function(self)
+  local m = self.model
+  if not m then return end
+  for _, rec in ipairs(self.prop_nodes) do
+    if rec.node then pcall(gui.delete_node, rec.node) end
+    if rec.frame then pcall(gui.delete_node, rec.frame) end
+    if rec.hint then pcall(gui.delete_node, rec.hint) end
+    if rec.who then pcall(gui.delete_node, rec.who) end
+    if rec.label then pcall(gui.delete_node, rec.label) end
+  end
+  self.prop_nodes = {}
+  for i, p in ipairs(m.props) do
+    local x = p.x
+    local y = prop_y()
+    local frame = new_box(self, false, nil, x, y, 150, 170,
+      vmath.vector4(1, 0.8, 0.25, 0))
+    local node = new_img(self, false, nil, PROP_IMGS[p.prop] or "prop_bin",
+      x, y, 140, 150)
+    -- The hint: the only clue before a reveal.
+    local hint = new_text(self, false, nil, p.hint, x, y - 92, 0.62, C.white, 150)
+    -- Who is hiding here: hidden until revealed.
+    local who_img = "pass_grey"
+    if p.kind == "cat" then who_img = "cat"
+    elseif p.kind == "inspector" then who_img = "inspector"
+    else who_img = PASS_IMGS[p.coat] or "pass_grey" end
+    local who = new_img(self, false, nil, who_img, x, y + 8, 96, 130)
+    gui.set_visible(who, false)
+    local label = new_text(self, false, nil, "", x, y + 88, 0.62, C.gold, 150)
+    gui.set_visible(label, false)
+    self.prop_nodes[i] = { node = node, frame = frame, hint = hint,
+      who = who, label = label, x = x, y = y }
+    pick(self, node, function() do_prop_action(self, i) end)
+  end
+end
+
+update_bus_visual = function(self)
+  local m = self.model
+  if not m then return end
+  if self.bus_node then
+    gui.set_position(self.bus_node,
+      vmath.vector3(m.door_x, 185, 0))
+  end
+  if self.zone_node then
+    gui.set_position(self.zone_node,
+      vmath.vector3(m.door_x, 300, 0))
+  end
+  if self.zone_label then
+    gui.set_position(self.zone_label,
+      vmath.vector3(m.door_x, 108, 0))
+  end
+end
+
+local function show_play(self, data)
+  self.screen = "play"
+  self.level = data.level or 1
+  self.endless = data.endless or false
+  self.def = data.def
+  self.model = spot.new(data.def, data.endless)
+  self.over = false
+  self.end_pending = nil
+  self.end_timer = 0
+  self.ai_timer = 0.5
+  self.paused = false
+  self.user_paused = false -- a fresh game clears any stale pause state
+  self.slow_held = false
+  self.fast_held = false
+  self.shake_t = 0
+  self.banner_active = false
+  self.banner_timer = nil
+  self.banner_node = nil
+  self.clock_pulsing = false
+  self.selected = 0
+  clear_all(self)
+  bg(self)
+  -- Dark HUD strip across the top (y 540..640): the night sky behind it
+  -- is too busy for plain text. All HUD text lives on this strip now.
+  new_box(self, false, nil, 568, 590, W, 100, vmath.vector4(0, 0, 0, 0.55))
+  self.hud_score = new_text(self, false, nil, "Score  0", 110, 622, 1.0, C.white)
+  new_img(self, false, nil, "clock", 470, 622, 44, 44)
+  self.hud_timer = new_text(self, false, nil,
+    fmt_time(self.model.time_left), 568, 622, 1.3, C.white)
+  self.hud_boarded = new_text(self, false, nil, "Boarded 0/2   Wrong 0",
+    800, 622, 0.85, C.white)
+  self.hud_rule = new_text(self, false, nil, "", 568, 592, 0.85, C.gold)
+  self.hud_mission = new_text(self, false, nil, "", 568, 566, 0.75, C.white)
+  button(self, false, nil, "MENU", 1080, 612, 90, 40, 0.8,
+    function() msg.post(GAME, "ui_quit", {}) end, C.btn2)
+  button(self, false, nil, "II", 980, 612, 56, 40, 0.9,
+    function() msg.post(GAME, "ui_pause", {}) end, C.btn2)
+  -- Door zone: a gold band that travels with the bus door.
+  self.zone_node = new_box(self, false, nil, self.model.door_x, 300,
+    170, 360, C.zone)
+  rebuild_props(self)
+  -- The bus itself, rolling along the street.
+  self.bus_node = new_img(self, false, nil, "bus",
+    self.model.door_x, 185, 380, 150)
+  self.zone_label = new_text(self, false, nil, "BOARD HERE",
+    self.model.door_x, 108, 0.8, C.gold)
+  -- Speed controls: hold S / F on keyboard, or tap to toggle.
+  self.slow_btn, self.slow_label = button(self, false, nil, "SLOW",
+    110, 55, 170, 64, 1.1,
+    function()
+      self.slow_held = not self.slow_held
+      if self.slow_held then self.fast_held = false end
+      gui.set_color(self.slow_btn,
+        self.slow_held and C.green or C.btn2)
+    end, C.btn2)
+  self.fast_btn, self.fast_label = button(self, false, nil, "FAST",
+    1026, 55, 170, 64, 1.1,
+    function()
+      self.fast_held = not self.fast_held
+      if self.fast_held then self.slow_held = false end
+      gui.set_color(self.fast_btn,
+        self.fast_held and C.green or C.btn2)
+    end, C.btn2)
+  new_text(self, false, nil,
+    "Tap a prop to reveal who hides behind it.\nReveal a matching passenger inside the gold door zone to board them.",
+    568, 52, 0.75, C.white, 560)
+  update_hud(self)
+  -- Mission banner: centre, below the HUD strip. Deleted DIRECTLY on
+  -- timer expiry (even while paused): the old clear_overlay path was
+  -- gated on not-paused, so a pre-roll ad left the banner covering the
+  -- play area for the whole level.
+  local rd = levels.RULES[self.model.rule]
+  local banner_text = "MISSION: " .. self.def.mission.text
+  if rd then banner_text = banner_text .. " - " .. rd.text end
+  local bb = obox(self, nil, 500, 480, 560, 44, C.panel)
+  gui.set_scale(bb, vmath.vector3(0.9, 0.9, 1))
+  gui.animate(bb, gui.PROP_SCALE, vmath.vector3(1, 1, 1),
+    gui.EASING_OUTBACK, 0.25)
+  otext(self, bb, banner_text, 0, 0, 0.9, C.ink, 540)
+  self.banner_node = bb
+  self.banner_timer = 2.5
+  self.banner_active = true
+  audio.play("sfx_mission")
+end
+
+-- --------------------------------------------------------------- overlays --
+
+local function show_pause(self)
+  self.paused = true
+  clear_overlay(self)
+  local p = panel(self, 460, 460)
+  otext(self, p, "PAUSED", 0, 170, 2.0, C.ink)
+  button(self, true, p, "RESUME", 0, 80, 320, 72, 1.2,
+    function() msg.post(GAME, "ui_resume", {}) end)
+  button(self, true, p, "RESTART", 0, -10, 320, 72, 1.2,
+    function() msg.post(GAME, "ui_retry", {}) end, C.btn2)
+  button(self, true, p, "SOUND: " .. (self.muted and "OFF" or "ON"),
+    0, -100, 320, 72, 1.2,
+    function() msg.post(GAME, "ui_mute", {}) end, C.btn2)
+  button(self, true, p, "QUIT TO TITLE", 0, -180, 320, 64, 1.1,
+    function() msg.post(GAME, "ui_quit", {}) end)
+end
+
+local function show_win(self, data)
+  self.screen = "win"
+  self.phase = "win"
+  clear_overlay(self)
+  confetti(self)
+  audio.play("sfx_mission")
+  local p = panel(self, 520, 600)
+  otext(self, p, "ALL ABOARD!", 0, 220, 1.7, C.btn)
+  otext(self, p, (self.def and self.def.name or "") .. " - the bus rolls on!",
+    0, 172, 1.1, C.ink)
+  for s = 1, 3 do
+    local st = oimg(self, p, "star", (s - 2) * 90, 92, 72, 72)
+    gui.set_scale(st, vmath.vector3(0.2, 0.2, 1))
+    if s <= (data.stars or 1) then
+      gui.animate(st, gui.PROP_SCALE, vmath.vector3(1, 1, 1),
+        gui.EASING_OUTBACK, 0.35, 0.15 + s * 0.18)
+    else
+      gui.set_color(st, vmath.vector4(0.6, 0.6, 0.6, 0.7))
+      gui.animate(st, gui.PROP_SCALE, vmath.vector3(1, 1, 1),
+        gui.EASING_OUTBACK, 0.35, 0.15 + s * 0.18)
+    end
+  end
+  otext(self, p, "Score  " .. (data.score or 0), 0, 8, 1.3, C.ink)
+  otext(self, p, "Boarded " .. (data.boarded or 0) .. "   Wrong reveals " ..
+    (data.wrong or 0), 0, -38, 1.0, C.ink)
+  local y = -82
+  if data.has_next then
+    button(self, true, p, "NEXT LEVEL", 0, y, 340, 76, 1.3,
+      function() msg.post(GAME, "ui_next", {}) end)
+    y = y - 85
+  end
+  button(self, true, p, "REPLAY", 0, y, 340, 72, 1.2,
+    function() msg.post(GAME, "ui_retry", {}) end, C.btn2)
+  button(self, true, p, "LEVELS", 0, y - 85, 340, 72, 1.2,
+    function() msg.post(GAME, "ui_levels", {}) end, C.btn2)
+end
+
+local function show_lose(self, data)
+  self.screen = "lose"
+  self.phase = "lose"
+  clear_overlay(self)
+  local p = panel(self, 520, 460)
+  if data.endless then
+    otext(self, p, "SHIFT OVER", 0, 170, 1.7, C.danger)
+    otext(self, p, data.reason or "Three wrong reveals!", 0, 115, 1.1, C.ink, 460)
+    otext(self, p, "Stops cleared  " .. (data.streak or 0), 0, 55, 1.3, C.ink)
+    otext(self, p, "Score  " .. (data.score or 0), 0, 5, 1.3, C.ink)
+    otext(self, p, "Best  " .. (data.best or 0), 0, -45, 1.1, C.ink)
+  else
+    otext(self, p, "BUS LEFT", 0, 170, 1.9, C.danger)
+    otext(self, p, data.reason or "Out of time - try again!", 0, 115, 1.1, C.ink, 460)
+    otext(self, p, "Score  " .. (data.score or 0), 0, 55, 1.3, C.ink)
+  end
+  button(self, true, p, "TRY AGAIN", 0, -70, 340, 76, 1.3,
+    function() msg.post(GAME, "ui_retry", {}) end)
+  button(self, true, p, "LEVELS", 0, -160, 340, 72, 1.2,
+    function() msg.post(GAME, "ui_levels", {}) end, C.btn2)
+end
+
+local function show_howto(self)
+  clear_overlay(self)
+  local p = panel(self, 700, 520)
+  otext(self, p, "HOW TO PLAY", 0, 210, 1.8, C.ink)
+  otext(self, p,
+    "A night bus rolls through a whole town, and its passengers are " ..
+    "HIDING behind bins, benches, kiosks and planters. Only a small " ..
+    "hint shows first: an orange scarf tip, a waving hand, a hat " ..
+    "brim, a tail.\n\n" ..
+    "Tap a prop to reveal who hides behind it. Every night has a " ..
+    "different boarding RULE: only passengers who match tonight's " ..
+    "rule may board. Reveal a matching passenger while the bus door " ..
+    "(the gold zone) is at their prop and they board. Reveal one away " ..
+    "from the door and they miss the bus. Reveal a cat, an inspector, " ..
+    "a wrong passenger or someone asleep and you lose points and time.\n\n" ..
+    "Keys: 1-0 pick a prop, SPACE reveal it, S slow the bus, F speed " ..
+    "it up, P pause, M mute.",
+    0, -30, 1.05, C.ink, 620)
+  button(self, true, p, "GOT IT", 0, -210, 300, 64, 1.2,
+    function() clear_overlay(self) end)
+end
+
+-- ------------------------------------------------------------ game actions --
+
+stars_for = function(self)
+  local th = self.def.stars or { 0, 0, 0 }
+  if (th[3] or 0) > 0 and self.model.score >= th[3] then return 3 end
+  if (th[2] or 0) > 0 and self.model.score >= th[2] then return 2 end
+  return 1
+end
+
+end_level = function(self, won, reason)
+  if self.over then return end
+  self.over = true
+  self.end_pending = won and "win" or "lose"
+  self.end_reason = reason
+  self.end_timer = 1.1
+  if won then
+    confetti(self)
+    audio.play("sfx_mission")
+  end
+end
+
+local function set_selection(self, i)
+  local m = self.model
+  if not m then return end
+  if i < 1 or i > #m.props then return end
+  self.selected = i
+  m.selected = i
+  for k, rec in ipairs(self.prop_nodes) do
+    gui.set_color(rec.frame,
+      k == i and vmath.vector4(1, 0.8, 0.25, 0.35) or
+      vmath.vector4(1, 0.8, 0.25, 0))
+  end
+end
+
+local function show_revealed(self, i)
+  local rec = self.prop_nodes[i]
+  local p = self.model and self.model.props[i]
+  if not rec or not p then return end
+  gui.set_visible(rec.who, true)
+  gui.set_scale(rec.who, vmath.vector3(0.6, 0.6, 1))
+  gui.animate(rec.who, gui.PROP_SCALE, vmath.vector3(1, 1, 1),
+    gui.EASING_OUTBACK, 0.25)
+  gui.set_text(rec.label, reveal_label(p))
+  gui.set_visible(rec.label, true)
+  if p.boarded then
+    gui.set_text(rec.hint, "BOARDED")
+    gui.set_color(rec.hint, C.green)
+  end
+end
+
+local function handle_event(self, ev)
+  local m = self.model
+  if not ev or not m then return end
+  if ev.type == "boarded" then
+    audio.play("sfx_load")
+    show_revealed(self, ev.prop)
+    burst(self, m.props[ev.prop].x, 380, C.green, 6)
+    popup(self, m.props[ev.prop].x, 470, "BOARDED! +100", C.white)
+  elseif ev.type == "missed" then
+    audio.play("sfx_wrong")
+    self.shake_t = 0.4
+    popup(self, m.props[ev.prop].x, 470, "Too late! The door moved on. -5s", C.white)
+  elseif ev.type == "wrong" then
+    audio.play("sfx_wrong")
+    self.shake_t = 0.4
+    show_revealed(self, ev.prop)
+    local msg = "Wrong one! -5s"
+    if ev.kind == "cat" then msg = "A cat! -5s"
+    elseif ev.kind == "inspector" then msg = "An inspector! -5s" end
+    popup(self, m.props[ev.prop].x, 470, msg, C.lightred)
+  elseif ev.type == "target_hit" then
+    audio.play("sfx_mission")
+    confetti(self)
+    show_revealed(self, ev.prop)
+    popup(self, 568, 470, "STOP CLEARED! +" .. (ev.bonus or 0), C.gold)
+    -- Endless: deal the next stop in place, with a new rule.
+    spot.next_endless_stop(m)
+    self.clock_pulsing = false
+    if self.hud_timer then
+      gui.cancel_animation(self.hud_timer, gui.PROP_SCALE)
+      gui.set_scale(self.hud_timer, vmath.vector3(1.3, 1.3, 1))
+    end
+    rebuild_props(self)
+    update_bus_visual(self)
+  elseif ev.type == "win" then
+    show_revealed(self, ev.prop)
+    end_level(self, true, nil)
+  elseif ev.type == "lose" then
+    end_level(self, false, ev.reason)
+  end
+  update_hud(self)
+end
+
+do_prop_action = function(self, i)
+  if self.screen ~= "play" or self.paused or self.over then return end
+  local m = self.model
+  if not m then return end
+  set_selection(self, i)
+  handle_event(self, spot.reveal(m, i))
+end
+
+do_reveal_selected = function(self)
+  if self.screen ~= "play" or self.paused or self.over then return end
+  local i = self.selected or 0
+  if i < 1 then return end
+  handle_event(self, spot.reveal(self.model, i))
+end
+
+-- Autoplay bot (hidden verification aid): waits for the bus door to
+-- reach a valid, still-hidden passenger, then reveals them. It never
+-- reveals an invalid passenger and never reveals outside the door
+-- zone, so it can win every level given enough time.
+do_autoplay = function(self)
+  local m = self.model
+  if not m or self.over or self.paused then return end
+  for i, p in ipairs(m.props) do
+    if not p.revealed and not p.boarded and spot.is_valid(m, i)
+        and spot.in_zone(m, i) then
+      handle_event(self, spot.reveal(m, i))
+      return
+    end
+  end
+end
+
+-- ------------------------------------------------------------------ input --
+
+function on_input(self, action_id, action)
+  if action_id == hash("touch") then
+    if action.pressed then
+      -- While a panel is up, only overlay picks count (panel-flag gate
+      -- only - never gate on screen ~= "play", or the title buttons die).
+      local only_overlay = self.overlay_up
+      for _, p in ipairs(self.pick) do
+        if (not only_overlay or p.overlay) and
+            gui.pick_node(p.node, action.x, action.y) then
+          p.cb()
+          return
+        end
+      end
+    end
+  elseif action_id == hash("pause_key") then
+    if action.pressed then
+      if self.user_paused then
+        msg.post(GAME, "ui_resume", {})
+      elseif self.screen == "play" then
+        msg.post(GAME, "ui_pause", {})
+      end
+    end
+  elseif action_id == hash("reveal_key") then
+    if action.pressed then do_reveal_selected(self) end
+  elseif action_id == hash("slow_key") then
+    if action.pressed then self.slow_held = true
+    elseif action.released then self.slow_held = false end
+  elseif action_id == hash("fast_key") then
+    if action.pressed then self.fast_held = true
+    elseif action.released then self.fast_held = false end
+  elseif action_id == hash("submit_key") then
+    if action.pressed then
+      if self.screen == "title" then msg.post(GAME, "ui_play", {})
+      elseif self.screen == "win" then msg.post(GAME, "ui_next", {})
+      elseif self.screen == "lose" then msg.post(GAME, "ui_retry", {}) end
+    end
+  elseif action_id == hash("auto_key") then
+    if action.pressed then
+      self.autoplay = not self.autoplay
+      print("autoplay", self.autoplay)
+    end
+  elseif action_id == hash("unlock_key") then
+    if action.pressed and self.screen == "title" then
+      msg.post(GAME, "ui_unlock_all", {})
+    end
+  elseif action_id == hash("mute_key") then
+    if action.pressed then msg.post(GAME, "ui_mute", {}) end
+  else
+    -- Prop select keys 1-0.
+    for i = 1, 10 do
+      if action_id == hash("prop_" .. i) then
+        if action.pressed then set_selection(self, i) end
+        break
+      end
+    end
+  end
+end
+
+-- ----------------------------------------------------------------- update --
+
+local function report_state(self)
+  if html5 then
+    local m = self.model
+    local mission_txt = ""
+    if self.def and self.def.mission and self.def.mission.text then
+      mission_txt = string.gsub(self.def.mission.text, "|", " ")
+    end
+    local zone_txt = ""
+    if m then
+      local zs = spot.zone_indices(m)
+      zone_txt = table.concat(zs, ",")
+    end
+    pcall(html5.run, "document.title='ORANGETICKET|screen=" .. self.screen ..
+      "|level=" .. (self.level or 0) ..
+      "|endless=" .. (self.endless and 1 or 0) ..
+      "|score=" .. (m and m.score or 0) ..
+      "|time=" .. (m and math.floor(m.time_left or 0) or 0) ..
+      "|reveals=" .. (m and m.reveals or 0) ..
+      "|revealed=" .. (m and spot.revealed_count(m) or 0) ..
+      "|boarded=" .. (m and m.boarded or 0) ..
+      "|target=" .. (m and m.target or 0) ..
+      "|wrong=" .. (m and m.wrong or 0) ..
+      "|paused=" .. (self.paused and 1 or 0) ..
+      "|muted=" .. (self.muted and 1 or 0) ..
+      "|auto=" .. (self.autoplay and 1 or 0) ..
+      "|mission=" .. mission_txt ..
+      "|streak=" .. (m and m.streak or 0) ..
+      "|rule=" .. (m and m.rule or 0) ..
+      "|props=" .. (m and #m.props or 0) ..
+      "|door=" .. (m and math.floor(m.door_x or 0) or 0) ..
+      "|zone=" .. zone_txt ..
+      "|selected=" .. (self.selected or 0) .. "'")
+  end
+end
+
+function update(self, dt)
+  self.now = (self.now or 0) + dt
+  self.report_t = (self.report_t or 0) + dt
+  if self.report_t > 0.5 then
+    self.report_t = 0
+    report_state(self)
+  end
+  -- Mission banner: delete the node DIRECTLY on timer expiry, even when
+  -- paused (an ad can pause the game right after Play, and the old
+  -- clear_overlay path was gated on not-paused).
+  if self.banner_active and self.banner_timer then
+    self.banner_timer = self.banner_timer - dt
+    if self.banner_timer <= 0 then
+      self.banner_active = false
+      self.banner_timer = nil
+      if self.banner_node then
+        pcall(gui.delete_node, self.banner_node)
+        self.banner_node = nil
+      end
+    end
+  end
+  if self.paused then return end
+  -- particles
+  for i = #self.particles, 1, -1 do
+    local p = self.particles[i]
+    p.life = p.life - dt
+    if p.life <= 0 then
+      pcall(gui.delete_node, p.node)
+      table.remove(self.particles, i)
+    else
+      local pos = gui.get_position(p.node)
+      if p.confetti then
+        p.vy = p.vy - 60 * dt
+        pos.x = pos.x + p.vx * dt + math.sin(p.life * 9) * 30 * dt
+      else
+        p.vy = p.vy - 900 * dt
+        pos.x = pos.x + p.vx * dt
+      end
+      pos.y = pos.y + p.vy * dt
+      gui.set_position(p.node, pos)
+      local c = gui.get_color(p.node)
+      c.w = math.max(0, math.min(1, p.life / 0.5))
+      gui.set_color(p.node, c)
+    end
+  end
+  -- score popups
+  for i = #self.popups, 1, -1 do
+    local p = self.popups[i]
+    p.life = p.life - dt
+    if p.life <= 0 then
+      pcall(gui.delete_node, p.node)
+      table.remove(self.popups, i)
+    else
+      local pos = gui.get_position(p.node)
+      pos.y = pos.y + 42 * dt
+      gui.set_position(p.node, pos)
+      local c = gui.get_color(p.node)
+      c.w = math.max(0, p.life / 0.9)
+      gui.set_color(p.node, c)
+    end
+  end
+  if self.screen ~= "play" then return end
+  local m = self.model
+  if not m then return end
+  -- Bus rolls, clock runs; time-out loses the level.
+  if not self.over then
+    local ev = spot.update(m, dt, self.slow_held, self.fast_held)
+    if ev then handle_event(self, ev) end
+  end
+  update_bus_visual(self)
+  update_hud(self)
+  -- Win/lose delay, then hand over to the controller.
+  if self.end_pending then
+    self.end_timer = self.end_timer - dt
+    if self.end_timer <= 0 then
+      local pending = self.end_pending
+      local reason = self.end_reason
+      self.end_pending = nil
+      self.end_reason = nil
+      if pending == "win" then
+        msg.post(GAME, "ui_level_won",
+          { score = m.score, stars = stars_for(self),
+            weighs = m.reveals, wrong = m.wrong, boarded = m.boarded })
+      else
+        msg.post(GAME, "ui_level_lost",
+          { score = m.score, reason = reason,
+            weighs = m.reveals, wrong = m.wrong, boarded = m.boarded,
+            streak = m.streak })
+      end
+    end
+  end
+  -- Autoplay bot (verification aid).
+  if self.autoplay and not self.over and self.screen == "play" then
+    self.ai_timer = (self.ai_timer or 0) - dt
+    if self.ai_timer <= 0 then
+      self.ai_timer = 0.4
+      do_autoplay(self)
+    end
+  end
+end
+
+-- --------------------------------------------------------------- messages --
+
+function on_message(self, message_id, message, sender)
+  if message_id == hash("show_title") then
+    self.muted = message.muted or false
+    self.endless_best = message.endless_best or 0
+    show_title(self, message)
+  elseif message_id == hash("show_levels") then
+    self.muted = message.muted or false
+    show_levels(self, message)
+  elseif message_id == hash("show_play") then
+    self.muted = message.muted or false
+    show_play(self, message)
+  elseif message_id == hash("show_win") then
+    show_win(self, message)
+  elseif message_id == hash("show_lose") then
+    show_lose(self, message)
+  elseif message_id == hash("show_howto") then
+    show_howto(self)
+  elseif message_id == hash("show_pause") then
+    self.user_paused = true
+    self.banner_active = false
+    show_pause(self)
+  elseif message_id == hash("hide_pause") then
+    self.user_paused = false
+    self.paused = false
+    clear_overlay(self)
+  elseif message_id == hash("ad_pause") then
+    self.paused = true
+  elseif message_id == hash("ad_resume") then
+    self.paused = self.user_paused or false
+  elseif message_id == hash("set_mute") then
+    self.muted = message.muted
+    if self.mute_label then
+      gui.set_text(self.mute_label,
+        self.muted and "SOUND OFF" or "SOUND ON")
+    end
+  end
+end
+
+-- -------------------------------------------------------------------- init --
+
+function init(self)
+  msg.post(".", "acquire_input_focus")
+  self.nodes = {}
+  self.onodes = {}
+  self.pick = {}
+  self.prop_nodes = {}
+  self.particles = {}
+  self.popups = {}
+  self.screen = "title"
+  self.phase = "title"
+  self.muted = false
+  self.autoplay = false
+  self.paused = false
+  self.user_paused = false
+  self.over = false
+  self.report_t = 0
+  self.ai_timer = 0.5
+  self.now = 0
+  self.shake_t = 0
+  self.banner_active = false
+  self.banner_timer = nil
+  self.banner_node = nil
+  self.bus_node = nil
+  self.zone_node = nil
+  self.zone_label = nil
+  self.clock_pulsing = false
+  self.selected = 0
+  self.slow_held = false
+  self.fast_held = false
+  self.overlay_up = false
+end

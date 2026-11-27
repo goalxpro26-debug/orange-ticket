@@ -1,0 +1,51 @@
+images {
+  image: "/art/background.png"
+}
+images {
+  image: "/art/bus.png"
+}
+images {
+  image: "/art/prop_bin.png"
+}
+images {
+  image: "/art/prop_bench.png"
+}
+images {
+  image: "/art/prop_kiosk.png"
+}
+images {
+  image: "/art/prop_planter.png"
+}
+images {
+  image: "/art/pass_orange.png"
+}
+images {
+  image: "/art/pass_blue.png"
+}
+images {
+  image: "/art/pass_grey.png"
+}
+images {
+  image: "/art/pass_green.png"
+}
+images {
+  image: "/art/cat.png"
+}
+images {
+  image: "/art/inspector.png"
+}
+images {
+  image: "/art/ticket.png"
+}
+images {
+  image: "/art/clock.png"
+}
+images {
+  image: "/art/star.png"
+}
+images {
+  image: "/art/lock.png"
+}
+images {
+  image: "/art/particle.png"
+}

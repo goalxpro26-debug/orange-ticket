@@ -112,6 +112,23 @@
   drive the gameplay checks. Real-browser click-through is still owed
   before calling the game fully verified.
 
+## Pack (dist/gd-upload/, Nov 27 ~18:40 PST)
+- Zip: `Orange Ticket-gd-upload.zip`, 3,519,679 bytes, 12 entries,
+  index.html at root (verified by zipfile namelist), testzip clean.
+- 5 thumbnails from real gameplay (verify/12-thumb-source.png, bus
+  mid-street): 512x384, 512x512, 200x120, 1280x720, 1280x550, all
+  viewed clean (title bold and unclipped on the main sizes, no text
+  or buttons on 200x120).
+- description.txt 372 chars, instructions.txt 299 chars,
+  description-long.txt 313 words, tags: logic, thinking, relaxing,
+  matching, arcade. Zero em-dashes in all listing copy.
+
+## Repo
+- https://github.com/goalxpro26-debug/orange-ticket (public, main).
+  Committed and pushed Nov 27 (b15f688). Unlike one-pan /
+  second-glance / borrowed-scale, no system execution-risk notice
+  tripped on git in this directory.
+
 ## Rebuild
 Use the exact command from the project README.md (extender reverse
 proxy on 127.0.0.1:8080 + egress truststore + run-bob.sh wasm-web
